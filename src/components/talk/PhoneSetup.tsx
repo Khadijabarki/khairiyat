@@ -7,6 +7,9 @@ import { useLang } from "../i18n/LangProvider";
 // 1. Install Khairiyat on the home screen (an app icon that opens straight to this screen).
 // 2. Allow calls: lets Khairiyat ring the phone at the daily time (Web Push notifications).
 // When everything is set up it shows nothing, so the parent's screen stays simple.
+// With showAll (demo, or opened from the dashboard) both buttons are always on screen; one
+// that has nothing to do on this device is only shown and does nothing when pressed.
+// With viewOnly (a real family's dashboard) neither button does anything on this device.
 
 // The "install" event Chrome/Android gives us (not in TypeScript's built-in types).
 type InstallPrompt = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
@@ -65,7 +68,9 @@ const isIosDevice = () =>
 const supportsPush = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 const currentPermission = (): NotificationPermission => ("Notification" in window ? Notification.permission : "default");
 
-export default function PhoneSetup({ talkToken, vapidPublicKey }: { talkToken: string; vapidPublicKey: string }) {
+type Props = { talkToken: string; vapidPublicKey: string; showAll: boolean; viewOnly: boolean };
+
+export default function PhoneSetup({ talkToken, vapidPublicKey, showAll, viewOnly }: Props) {
   const { t } = useLang();
   const [installPrompt, setInstallPrompt] = useState<InstallPrompt | null>(null);
   const installed = useSyncExternalStore(subscribeStandalone, isStandalone, () => false);
@@ -83,6 +88,7 @@ export default function PhoneSetup({ talkToken, vapidPublicKey }: { talkToken: s
   const [problem, setProblem] = useState<[en: string, ur: string] | null>(null);
 
   useEffect(() => {
+    if (viewOnly) return; // looking only: this device is never signed up for calls
     const onInstallPrompt = (e: Event) => {
       e.preventDefault(); // we show our own big Urdu button instead of the small browser banner
       setInstallPrompt(e as InstallPrompt);
@@ -106,7 +112,7 @@ export default function PhoneSetup({ talkToken, vapidPublicKey }: { talkToken: s
     return () => {
       window.removeEventListener("beforeinstallprompt", onInstallPrompt);
     };
-  }, [talkToken]);
+  }, [talkToken, viewOnly]);
 
   async function install() {
     if (!installPrompt) return;
@@ -140,18 +146,29 @@ export default function PhoneSetup({ talkToken, vapidPublicKey }: { talkToken: s
 
   // iPhones only allow notifications for apps added to the home screen.
   const canAskForCalls = pushSupported && Boolean(vapidPublicKey) && (!isIos || installed);
-  const showInstall = !installed && (installPrompt !== null || isIos);
-  const showAllow = canAskForCalls && !checking && !ready && permission !== "denied";
-  if (!showInstall && !showAllow && !justAllowed && permission !== "denied") return null;
+  const showInstall = !viewOnly && !installed && (installPrompt !== null || isIos);
+  const showAllow = !viewOnly && canAskForCalls && !checking && !ready && permission !== "denied";
+  const viewInstall = showAll && (viewOnly || (!installed && !installPrompt && !isIos));
+  const viewAllow = showAll && !showAllow && !justAllowed;
+  const showBlocked = !viewOnly && permission === "denied";
+  if (!showInstall && !showAllow && !viewInstall && !viewAllow && !justAllowed && !showBlocked) return null;
 
   const button =
     "w-full rounded-2xl px-5 py-2 text-[clamp(1.05rem,4.8vw,1.3rem)] leading-[2] shadow active:scale-95 disabled:opacity-60";
+  const installLook = "bg-emerald-50 text-emerald-900 ring-1 ring-emerald-300";
+  const installText = t("Add to home screen", "ہوم اسکرین پر لگائیں");
+  const allowText = t("🔔 Allow Khairiyat calls", "🔔 خیریت کی کال کی اجازت دیں");
 
   return (
     <div className="w-full max-w-md space-y-2 rounded-3xl border border-emerald-200 bg-white/80 p-3 text-center">
       {showInstall && installPrompt && (
-        <button onClick={install} className={`${button} bg-emerald-50 text-emerald-900 ring-1 ring-emerald-300`}>
-          📲 {t("Add to home screen", "ہوم اسکرین پر لگائیں")}
+        <button onClick={install} className={`${button} ${installLook}`}>
+          📲 {installText}
+        </button>
+      )}
+      {viewInstall && (
+        <button type="button" aria-disabled className={`${button} ${installLook}`}>
+          📲 {installText}
         </button>
       )}
       {showInstall && !installPrompt && isIos && (
@@ -161,7 +178,12 @@ export default function PhoneSetup({ talkToken, vapidPublicKey }: { talkToken: s
       )}
       {showAllow && (
         <button onClick={allowCalls} disabled={busy} className={`${button} bg-emerald-700 text-white`}>
-          {busy ? "…" : t("🔔 Allow Khairiyat calls", "🔔 خیریت کی کال کی اجازت دیں")}
+          {busy ? "…" : allowText}
+        </button>
+      )}
+      {viewAllow && (
+        <button type="button" aria-disabled className={`${button} bg-emerald-700 text-white`}>
+          {allowText}
         </button>
       )}
       {justAllowed && (
@@ -169,7 +191,7 @@ export default function PhoneSetup({ talkToken, vapidPublicKey }: { talkToken: s
           {t("✓ Khairiyat calls will now come to this phone.", "✓ اب خیریت کی کالز اس فون پر آئیں گی۔")}
         </p>
       )}
-      {permission === "denied" && (
+      {showBlocked && (
         <p className="text-[clamp(0.9rem,4vw,1.05rem)] leading-[2.2] text-rose-700">
           {t("Calls are blocked. Open Khairiyat's Notifications in the phone's Settings.", "کالز کی اجازت بند ہے۔ فون کی Settings میں خیریت کے Notifications کھولیں۔")}
         </p>

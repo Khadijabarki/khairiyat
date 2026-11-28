@@ -55,7 +55,9 @@ type Props = {
   childNameUr: string; // shown on screen, e.g. "علی"
   childPhone: string; // for the "call your son/daughter" button; empty = no button
   vapidPublicKey: string; // lets this phone sign up for calls (Web Push); public, not a secret
-  canSendMessage: boolean; // show the "voice message to your child" button (off in the shared demo)
+  canSendMessage: boolean; // the "voice message to your child" button works (off in the demo and the dashboard view)
+  showAll: boolean; // demo, or opened from the dashboard: show every button, so the family sees the whole screen
+  viewOnly: boolean; // opened from a real family's dashboard: the screen is only shown, nothing on it acts
   nameEn: string; // the names for the English screen
   childNameEn: string;
   backHref: string | null; // set only for the signed-in family of this person
@@ -76,7 +78,7 @@ const readCallParam = (): string | null => {
 const CALL_CHANNEL = "khairiyat-call";
 
 export default function TalkScreen(props: Props) {
-  const { talkToken, nickname, childPhone, vapidPublicKey, canSendMessage } = props;
+  const { talkToken, nickname, childPhone, vapidPublicKey, canSendMessage, showAll, viewOnly } = props;
   const { lang, t } = useLang();
   const ur = lang === "ur";
   const parentName = isolate(ur ? props.nicknameUr : props.nameEn);
@@ -98,7 +100,9 @@ export default function TalkScreen(props: Props) {
   // Calls already answered, put off or ended here: they must never ring again on this screen.
   const dealtWithRef = useRef(new Set<string>());
   const [handledCall, setHandledCall] = useState<string | null>(null);
-  const incomingCallId = callFromWorker ?? (callFromLink && callFromLink !== handledCall ? callFromLink : null);
+  // Looking only: a ringing call is never shown here, so it can't be answered or put off.
+  const ringing = callFromWorker ?? (callFromLink && callFromLink !== handledCall ? callFromLink : null);
+  const incomingCallId = viewOnly ? null : ringing;
 
   // Everything that belongs to the call that is running right now.
   const sessionRef = useRef<Session | null>(null);
@@ -300,7 +304,7 @@ export default function TalkScreen(props: Props) {
   }
 
   async function start() {
-    if (activeRef.current) return; // already starting or in a call (e.g. a double click)
+    if (viewOnly || activeRef.current) return; // looking only, or already in a call (e.g. a double click)
     activeRef.current = true;
     const callId = ++callIdRef.current;
     const isCurrent = () => callId === callIdRef.current;
@@ -452,6 +456,7 @@ export default function TalkScreen(props: Props) {
   // Opened (or brought back) while a call is still ringing, e.g. after pressing "back" and
   // opening the app again: ask the server and show the call.
   useEffect(() => {
+    if (viewOnly) return;
     let left = false;
     async function check() {
       if (document.visibilityState !== "visible" || activeRef.current) return;
@@ -477,7 +482,7 @@ export default function TalkScreen(props: Props) {
       left = true;
       document.removeEventListener("visibilitychange", check);
     };
-  }, [talkToken]);
+  }, [talkToken, viewOnly]);
 
   // Tells the server how the parent responded to the call, and clears ?call= from the address.
   function respondToCall(action: "answer" | "decline") {
@@ -586,6 +591,7 @@ export default function TalkScreen(props: Props) {
         {!inCall ? (
           <button
             onClick={start}
+            aria-disabled={viewOnly}
             disabled={status === "ending" || messageBusy}
             className="flex size-[max(9rem,min(66vw,40dvh,18rem))] shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 to-[#1c422e] ring-[10px] ring-emerald-100 px-6 text-center text-[clamp(1.5rem,min(9vw,6.5dvh),3rem)] leading-[1.9] text-balance text-white shadow-2xl transition active:scale-95 disabled:opacity-60"
           >
@@ -702,16 +708,17 @@ export default function TalkScreen(props: Props) {
           </button>
         )}
         {/* The parent's own voice message to the family: separate from talking with Khairiyat. */}
-        {canSendMessage && !inCall && status !== "ending" && (
+        {(canSendMessage || showAll) && !inCall && status !== "ending" && (
           <ParentMessage
             talkToken={talkToken}
             childName={childName}
             afterCall={status === "done"}
             onBusyChange={setMessageBusy}
+            viewOnly={!canSendMessage}
           />
         )}
         {/* One-time phone setup (install the app, allow calls); hidden during a call and once done. */}
-        {!inCall && status !== "ending" && <PhoneSetup talkToken={talkToken} vapidPublicKey={vapidPublicKey} />}
+        {!inCall && status !== "ending" && <PhoneSetup talkToken={talkToken} vapidPublicKey={vapidPublicKey} showAll={showAll} viewOnly={viewOnly} />}
       </section>
 
       <footer className="mt-3 w-full max-w-2xl text-center text-[clamp(0.8rem,3.4vw,0.9rem)] leading-[2.2] text-stone-500">

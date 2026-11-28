@@ -166,7 +166,7 @@ async function ParentDashboard({ params, searchParams }: DashboardProps) {
         <div className="min-w-0 lg:col-span-3">
           {latest ? <TodayCard checkin={latest} {...words} /> : (
             <p className="ui-card mt-5 p-5 text-stone-600">
-              {t(`No check-ins yet. Open ${nickname}'s talk screen to have the first conversation.`, `ابھی کوئی بات نہیں ہوئی۔ پہلی بات کے لیے ${nickname} کی اسکرین کھولیں۔`)}
+              {t(`No check-ins yet. For the first conversation, send ${nickname} the private link or QR code.`, `ابھی کوئی بات نہیں ہوئی۔ پہلی بات کے لیے ${nickname} کو نجی لنک یا QR کوڈ بھیجیں۔`)}
             </p>
           )}
           <CallPanel parent={parent} devices={devices} lastCall={lastCall} talkedAt={checkins.find((c) => !c.is_sample)?.created_at} nowMs={nowMs} />

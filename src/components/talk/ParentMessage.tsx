@@ -17,9 +17,10 @@ type Props = {
   childName: string;
   afterCall: boolean; // a conversation has just ended: invite them to send a message too
   onBusyChange: (busy: boolean) => void; // true while the microphone or a recording is in use
+  viewOnly: boolean; // the button is only shown (demo, dashboard view): nothing is recorded or sent
 };
 
-export default function ParentMessage({ talkToken, childName, afterCall, onBusyChange }: Props) {
+export default function ParentMessage({ talkToken, childName, afterCall, onBusyChange, viewOnly }: Props) {
   const { t } = useLang();
   const [step, setStep] = useState<Step>("idle");
   const [elapsed, setElapsed] = useState(0);
@@ -58,7 +59,7 @@ export default function ParentMessage({ talkToken, childName, afterCall, onBusyC
   }
 
   async function record() {
-    if (startingRef.current) return;
+    if (viewOnly || startingRef.current) return;
     startingRef.current = true;
     setProblem(null);
     try {
@@ -144,7 +145,7 @@ export default function ParentMessage({ talkToken, childName, afterCall, onBusyC
                 : t(`This is separate from talking with Khairiyat. The message goes straight to ${childName}.`, `خیریت سے بات الگ ہے۔ یہ پیغام سیدھا ${childName} کو جائے گا۔`)}
             </p>
           )}
-          <button type="button" onClick={record} className={`${big} bg-sky-700 text-white`}>
+          <button type="button" onClick={record} aria-disabled={viewOnly} className={`${big} bg-sky-700 text-white`}>
             🎙 {t(`Voice message to ${childName}`, `${childName} کو آواز کا پیغام`)}
           </button>
         </>

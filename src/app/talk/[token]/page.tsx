@@ -52,7 +52,12 @@ async function ParentTalkScreen({ params, searchParams }: ScreenProps) {
   // The demo screens opened from the start page also get a way back to it.
   const from = (await searchParams).from;
   const viewer = from === "family" ? await currentUser() : null;
-  const backHref = viewer?.id === parent.familyId ? `/family/${parent.id}` : from === "home" && parent.isDemo ? "/" : null;
+  const fromDashboard = viewer?.id === parent.familyId;
+  const backHref = fromDashboard ? `/family/${parent.id}` : from === "home" && parent.isDemo ? "/" : null;
+  // Privacy: from a real family's dashboard the talk screen is only shown, so nobody talks
+  // or records as the family member, answers their call or takes over their calls. The
+  // private link and QR code open the fully working screen.
+  const viewOnly = fromDashboard && !parent.isDemo;
 
   return (
     <LangProvider lang={lang}>
@@ -63,7 +68,9 @@ async function ParentTalkScreen({ params, searchParams }: ScreenProps) {
       childNameUr={parent.childNameUr}
       childPhone={parent.childPhone}
       vapidPublicKey={vapidPublicKey()}
-      canSendMessage={!parent.isDemo}
+      canSendMessage={!parent.isDemo && !viewOnly}
+      showAll={parent.isDemo || viewOnly}
+      viewOnly={viewOnly}
       nameEn={parent.nickname}
       childNameEn={parent.childName}
       backHref={backHref}
